@@ -23,7 +23,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-1
+          aws-region: eu-west-1
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
@@ -41,6 +41,31 @@ jobs:
 
       - name: Terraform Plan
         run: terraform plan -input=false -no-color -out=tfplan
+
+      - name: Verify Exact BAM 11.1 Plan
+        run: |
+          terraform show -json tfplan > plan-check.json
+          python3 - <<'PY'
+          import json
+          from collections import Counter
+
+          with open("plan-check.json") as f:
+              plan = json.load(f)
+
+          changes = Counter(
+              tuple(r["change"]["actions"])
+              for r in plan.get("resource_changes", [])
+              if r.get("mode") == "managed"
+              and r["change"]["actions"] != ["no-op"]
+          )
+
+          print(changes)
+
+          if changes != Counter({("create",): 18}):
+              raise SystemExit("STOP: Expected exactly 18 additions.")
+
+          print("PASS: Exactly 18 additions verified.")
+          PY
 
       - name: Upload Plan
         uses: actions/upload-artifact@v7
@@ -65,7 +90,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-1
+          aws-region: eu-west-1
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
